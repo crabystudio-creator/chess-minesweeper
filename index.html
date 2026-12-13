@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Шахматный сапёр</title>
-<style>
+<style>.gold-coin
   body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #1e1e24; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 10px; user-select: none; -webkit-tap-highlight-color: transparent; }
   h1 { margin: 0 0 10px; font-size: 24px; text-align: center; }
   .info-panel { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 16px; background: #2b2b36; padding: 8px 14px; border-radius: 8px; flex-wrap: wrap; justify-content: center; }
@@ -47,7 +47,8 @@
   <div class="info-panel">
     <button class="mode-btn" id="mode-btn" onclick="toggleMode()">Режим: ♟ Ход</button>
     <button class="toggle-btn" id="toggle-piece-btn" onclick="togglePiece()">👁 Скрыть фигуру</button>
-    <div class="coin-badge">🪙 <span id="coins-count">0</span></div>
+    <div class="coin-badge"><span class="gold-coin">$</span>
+ <span id="coins-count">0</span></div>
     <div><span style="color:#1baca6; font-weight:bold;">!!</span> <span id="flags-count">10</span></div>
     <button class="reset-btn" onclick="initGame()">Заново</button>
   </div>
@@ -119,12 +120,13 @@
       const isOwned = unlocked.includes(p.id), isActive = currentPiece === p.id;
       const item = document.createElement('div');
       item.className = 'shop-item' + (isActive ? ' active' : '') + (isOwned ? ' owned' : ' locked');
-      item.innerHTML = `<div class="shop-icon">${p.icon}</div><div class="shop-name">${p.name}</div><div class="shop-price">${isActive ? 'Выбрано' : (isOwned ? 'Выбрать' : '🪙 ' + p.price)}</div>`;
+      item.innerHTML = `<div class="shop-icon">${p.icon}</div><div class="shop-name">${p.name}</div><div class="shop-price">${isActive ? 'Выбрано' : (isOwned ? 'Выбрать' : '<span class="gold-coin">$</span> ' + p.price)}</div>`;
       item.onclick = () => {
         if (isOwned) { currentPiece = p.id; saveProgress(); renderShop(); render(); }
         else if (coins >= p.price) { coins -= p.price; unlocked.push(p.id); currentPiece = p.id; saveProgress(); renderShop(); render(); }
         else {
-          statusEl.textContent = `Не хватает монет! Нужно ${p.price} 🪙`; statusEl.style.color = '#ffd700';
+          statusEl.textContent = `Не хватает монет! Нужно ${p.price} <span class="gold-coin">$</span>
+`; statusEl.style.color = '#ffd700';
           setTimeout(() => { if (!gameOver) statusEl.textContent = ''; }, 1500);
         }
       };
@@ -227,7 +229,7 @@
         } else if (cell.flagged && !gameOver) {
           cellEl.innerHTML = `<div class="brilliant-flag">!!</div>`;
         } else if (coinPos && r === coinPos.r && c === coinPos.c && !gameOver) {
-          cellEl.innerHTML = `<span class="coin">🪙</span>`;
+          cellEl.innerHTML = `<span class="coin"><span class="gold-coin">$</span></span>`;
         } else if (cell.revealed) {
           if (cell.isBomb) { cellEl.textContent = '💣'; cellEl.classList.add('bomb'); }
           else if (cell.neighborBombs > 0) { cellEl.textContent = cell.neighborBombs; cellEl.classList.add('num-' + cell.neighborBombs); }
