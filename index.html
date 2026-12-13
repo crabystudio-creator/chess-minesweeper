@@ -34,7 +34,9 @@
   .num-5 { color: #ef6c00 !important; } .num-6 { color: #00838f !important; } .num-7 { color: #212121 !important; } .num-8 { color: #424242 !important; }
   .dark.revealed .num-1 { color: #4fc3f7 !important; } .dark.revealed .num-2 { color: #81c784 !important; } .dark.revealed .num-3 { color: #ff8a80 !important; } .dark.revealed .num-4 { color: #e1bee7 !important; }
   .piece { font-size: min(8vw, 36px); z-index: 3; text-shadow: 0 2px 4px rgba(0,0,0,0.6); }
-  .coin { font-size: min(6vw, 26px); z-index: 2; }
+  .coin {.gold-coin { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: radial-gradient(circle at 30% 30%, #fff176, #fbc02d); color: #7f6000; border: 2px solid #f57f17; border-radius: 50%; font-size: 13px; font-weight: 900; box-shadow: 0 2px 4px rgba(0,0,0,0.4); vertical-align: middle; }
+.board .gold-coin { width: 62%; height: 62%; font-size: 16px; z-index: 2; }
+  }
   .brilliant-flag { width: 68%; height: 68%; background: #1baca6; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; z-index: 2; }
   .bomb { background: #e53935 !important; }
   #status { margin-top: 10px; font-size: 20px; font-weight: bold; min-height: 28px; text-align: center; }
