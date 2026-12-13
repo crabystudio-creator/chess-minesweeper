@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шахматный сапёр</title>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #1e1e24; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 10px; user-select: none; -webkit-tap-highlight-color: transparent; }
+  h1 { margin: 0 0 10px; font-size: 24px; text-align: center; }
+  .info-panel { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 16px; background: #2b2b36; padding: 8px 14px; border-radius: 8px; flex-wrap: wrap; justify-content: center; }
+  .coin-badge { color: #ffd700; font-weight: bold; }
+  .shop { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; justify-content: center; }
+  .shop-item { background: #2b2b36; border: 2px solid #444; border-radius: 8px; padding: 6px 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+  .shop-item.active { border-color: #4caf50; background: #253b29; }
+  .shop-item.locked { opacity: 0.65; }
+  .shop-icon { font-size: 24px; }
+  .shop-name { font-size: 12px; font-weight: bold; margin-top: 2px; }
+  .shop-price { font-size: 11px; color: #ffd700; margin-top: 2px; }
+  .shop-item.owned .shop-price { color: #81c784; }
+  button { color: #fff; border: none; padding: 8px 12px; font-size: 14px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+  button.reset-btn { background: #4caf50; }
+  button.toggle-btn { background: #3f51b5; }
+  button.mode-btn { background: #546e7a; }
+  button.mode-btn.flag-mode { background: #1baca6; box-shadow: 0 0 8px rgba(27, 172, 166, 0.6); }
+  .board { display: grid; grid-template-columns: repeat(8, min(11.2vw, 52px)); grid-template-rows: repeat(8, min(11.2vw, 52px)); border: 3px solid #444; border-radius: 4px; }
+  .cell { width: min(11.2vw, 52px); height: min(11.2vw, 52px); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; position: relative; cursor: pointer; }
+  .light { background: #eeeed2; color: #333; }
+  .dark { background: #769656; color: #fff; }
+  .valid-move::after { content: ''; width: 14px; height: 14px; background: rgba(255, 215, 0, 0.85); border-radius: 50%; position: absolute; pointer-events: none; z-index: 1; }
+  .revealed.light { background: #dcdcc4; }
+  .revealed.dark { background: #5a753f; }
+  .cell.revealed { text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
+  .num-1 { color: #0277bd !important; } .num-2 { color: #2e7d32 !important; } .num-3 { color: #d32f2f !important; } .num-4 { color: #7b1fa2 !important; }
+  .num-5 { color: #ef6c00 !important; } .num-6 { color: #00838f !important; } .num-7 { color: #212121 !important; } .num-8 { color: #424242 !important; }
+  .dark.revealed .num-1 { color: #4fc3f7 !important; } .dark.revealed .num-2 { color: #81c784 !important; } .dark.revealed .num-3 { color: #ff8a80 !important; } .dark.revealed .num-4 { color: #e1bee7 !important; }
+  .piece { font-size: min(8vw, 36px); z-index: 3; text-shadow: 0 2px 4px rgba(0,0,0,0.6); }
+  .coin { font-size: min(6vw, 26px); z-index: 2; }
+  .brilliant-flag { width: 68%; height: 68%; background: #1baca6; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; z-index: 2; }
+  .bomb { background: #e53935 !important; }
+  #status { margin-top: 10px; font-size: 20px; font-weight: bold; min-height: 28px; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>💎 Шахматный сапёр</h1>
+  <div class="info-panel">
+    <button class="mode-btn" id="mode-btn" onclick="toggleMode()">Режим: ♟ Ход</button>
+    <button class="toggle-btn" id="toggle-piece-btn" onclick="togglePiece()">👁 Скрыть фигуру</button>
+    <div class="coin-badge">🪙 <span id="coins-count">0</span></div>
+    <div><span style="color:#1baca6; font-weight:bold;">!!</span> <span id="flags-count">10</span></div>
+    <button class="reset-btn" onclick="initGame()">Заново</button>
+  </div>
+  <div class="shop" id="shop"></div>
+  <div class="board" id="board"></div>
+  <div id="status"></div>
+<script>
+  const SIZE = 8, TOTAL_BOMBS = 10;
+  const PIECES = [
+    { id: 'pawn', name: 'Пешка', icon: '♟', price: 0 },
+    { id: 'knight', name: 'Конь', icon: '♞', price: 5 },
+    { id: 'bishop', name: 'Слон', icon: '♝', price: 10 },
+    { id: 'rook', name: 'Ладья', icon: '♜', price: 15 },
+    { id: 'queen', name: 'Ферзь', icon: '♛', price: 25 }
+  ];
+
+  let coins = parseInt(localStorage.getItem('cs_coins')) || 0;
+  let unlocked = JSON.parse(localStorage.getItem('cs_unlocked')) || ['pawn'];
+  let currentPiece = localStorage.getItem('cs_current') || 'pawn';
+  let board = [], piecePos = { r: 7, c: 3 }, coinPos = null, flagsLeft = TOTAL_BOMBS, gameOver = false;
+  let hidePiece = false, flagMode = false;
+
+  const boardEl = document.getElementById('board'), flagsEl = document.getElementById('flags-count');
+  const coinsEl = document.getElementById('coins-count'), statusEl = document.getElementById('status'), shopEl = document.getElementById('shop');
+  const toggleBtn = document.getElementById('toggle-piece-btn'), modeBtn = document.getElementById('mode-btn');
+  boardEl.addEventListener('contextmenu', e => e.preventDefault());
+
+  function toggleMode() {
+    flagMode = !flagMode;
+    modeBtn.textContent = flagMode ? 'Режим: 💎 Бриллиант' : 'Режим: ♟ Ход';
+    modeBtn.classList.toggle('flag-mode', flagMode);
+    render();
+  }
+
+  function togglePiece() {
+    hidePiece = !hidePiece;
+    toggleBtn.textContent = hidePiece ? '👁 Показать фигуру' : '👁 Скрыть фигуру';
+    render();
+  }
+
+  function saveProgress() {
+    localStorage.setItem('cs_coins', coins);
+    localStorage.setItem('cs_unlocked', JSON.stringify(unlocked));
+    localStorage.setItem('cs_current', currentPiece);
+  }
+
+  function playExplosionSound() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const duration = 1.2, bufferSize = ctx.sampleRate * duration;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource(); noise.buffer = buffer;
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(800, ctx.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + duration);
+      const gain = ctx.createGain(); gain.gain.setValueAtTime(1, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+      noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+      noise.start();
+    } catch (e) {}
+  }
+
+  function renderShop() {
+    coinsEl.textContent = coins;
+    shopEl.innerHTML = '';
+    PIECES.forEach(p => {
+      const isOwned = unlocked.includes(p.id), isActive = currentPiece === p.id;
+      const item = document.createElement('div');
+      item.className = 'shop-item' + (isActive ? ' active' : '') + (isOwned ? ' owned' : ' locked');
+      item.innerHTML = `<div class="shop-icon">${p.icon}</div><div class="shop-name">${p.name}</div><div class="shop-price">${isActive ? 'Выбрано' : (isOwned ? 'Выбрать' : '🪙 ' + p.price)}</div>`;
+      item.onclick = () => {
+        if (isOwned) { currentPiece = p.id; saveProgress(); renderShop(); render(); }
+        else if (coins >= p.price) { coins -= p.price; unlocked.push(p.id); currentPiece = p.id; saveProgress(); renderShop(); render(); }
+        else {
+          statusEl.textContent = `Не хватает монет! Нужно ${p.price} 🪙`; statusEl.style.color = '#ffd700';
+          setTimeout(() => { if (!gameOver) statusEl.textContent = ''; }, 1500);
+        }
+      };
+      shopEl.appendChild(item);
+    });
+  }
+
+  function initGame() {
+    gameOver = false; flagsLeft = TOTAL_BOMBS; piecePos = { r: 7, c: 3 };
+    statusEl.textContent = ''; statusEl.style.color = '#fff'; flagsEl.textContent = flagsLeft;
+    board = Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, () => ({ isBomb: false, revealed: false, flagged: false, neighborBombs: 0 })));
+    let placed = 0;
+    while (placed < TOTAL_BOMBS) {
+      let r = Math.floor(Math.random() * SIZE), c = Math.floor(Math.random() * SIZE);
+      if (!board[r][c].isBomb && !(Math.abs(r - piecePos.r) <= 1 && Math.abs(c - piecePos.c) <= 1)) { board[r][c].isBomb = true; placed++; }
+    }
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!board[r][c].isBomb) board[r][c].neighborBombs = countNeighbors(r, c);
+    board[piecePos.r][piecePos.c].revealed = true;
+    spawnCoin(); renderShop(); render();
+  }
+
+  function spawnCoin() {
+    let available = [];
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!board[r][c].isBomb && !(r === piecePos.r && c === piecePos.c)) available.push({ r, c });
+    coinPos = available.length > 0 ? available[Math.floor(Math.random() * available.length)] : null;
+  }
+
+  function countNeighbors(r, c) {
+    let count = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      let nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc].isBomb) count++;
+    }
+    return count;
+  }
+
+  function isPathClear(r1, c1, r2, c2) {
+    let dr = Math.sign(r2 - r1), dc = Math.sign(c2 - c1), r = r1 + dr, c = c1 + dc;
+    while (r !== r2 || c !== c2) { if (board[r][c].flagged) return false; r += dr; c += dc; }
+    return true;
+  }
+
+  function isValidMove(r, c) {
+    if (r === piecePos.r && c === piecePos.c) return false;
+    let dr = Math.abs(r - piecePos.r), dc = Math.abs(c - piecePos.c);
+    if (currentPiece === 'pawn') return dr <= 1 && dc <= 1;
+    if (currentPiece === 'knight') return (dr === 2 && dc === 1) || (dr === 1 && dc === 2);
+    if (currentPiece === 'bishop') return dr === dc && isPathClear(piecePos.r, piecePos.c, r, c);
+    if (currentPiece === 'rook') return (dr === 0 || dc === 0) && isPathClear(piecePos.r, piecePos.c, r, c);
+    if (currentPiece === 'queen') return (dr === dc || dr === 0 || dc === 0) && isPathClear(piecePos.r, piecePos.c, r, c);
+    return false;
+  }
+
+  function handleLeftClick(r, c) {
+    if (gameOver) return;
+    if (flagMode) { handleRightClick(r, c); return; }
+    if (!isValidMove(r, c) || board[r][c].flagged) return;
+    piecePos = { r, c }; let cell = board[r][c]; cell.revealed = true;
+    if (coinPos && r === coinPos.r && c === coinPos.c) { coins++; saveProgress(); renderShop(); spawnCoin(); }
+    if (cell.isBomb) { playExplosionSound(); endGame(false); } else render();
+  }
+
+  function handleRightClick(r, c) {
+    if (gameOver || board[r][c].revealed || (r === piecePos.r && c === piecePos.c)) return;
+    let cell = board[r][c];
+    if (cell.flagged) { cell.flagged = false; flagsLeft++; }
+    else if (flagsLeft > 0) { cell.flagged = true; flagsLeft--; }
+    flagsEl.textContent = flagsLeft; checkWin(); render();
+  }
+
+  function checkWin() {
+    if (flagsLeft !== 0) return;
+    let correctFlags = 0;
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r][c].isBomb && board[r][c].flagged) correctFlags++;
+    if (correctFlags === TOTAL_BOMBS) endGame(true);
+  }
+
+  function endGame(isWin) {
+    gameOver = true;
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r][c].isBomb) board[r][c].revealed = true;
+    render();
+    statusEl.textContent = isWin ? '🎉 Победа! Все бомбы обезврежены!' : '💥 Тебе поставили мат!';
+    statusEl.style.color = isWin ? '#4caf50' : '#ff5252';
+  }
+
+  function render() {
+    boardEl.innerHTML = '';
+    const activeIcon = PIECES.find(p => p.id === currentPiece).icon;
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        let cellEl = document.createElement('div');
+        cellEl.className = 'cell ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+        let cell = board[r][c];
+        if (cell.revealed) cellEl.classList.add('revealed');
+        if (!gameOver && !hidePiece && !flagMode && isValidMove(r, c) && !cell.flagged) cellEl.classList.add('valid-move');
+        if (r === piecePos.r && c === piecePos.c && !hidePiece) {
+          let badge = cell.neighborBombs > 0 ? `<span style="position:absolute;bottom:2px;right:4px;font-size:12px;background:#1e1e24;color:#ffd700;padding:0 4px;border-radius:4px;z-index:4;">${cell.neighborBombs}</span>` : '';
+          cellEl.innerHTML = `<span class="piece">${activeIcon}</span>${badge}`;
+          if (cell.isBomb) cellEl.classList.add('bomb');
+        } else if (cell.flagged && !gameOver) {
+          cellEl.innerHTML = `<div class="brilliant-flag">!!</div>`;
+        } else if (coinPos && r === coinPos.r && c === coinPos.c && !gameOver) {
+          cellEl.innerHTML = `<span class="coin">🪙</span>`;
+        } else if (cell.revealed) {
+          if (cell.isBomb) { cellEl.textContent = '💣'; cellEl.classList.add('bomb'); }
+          else if (cell.neighborBombs > 0) { cellEl.textContent = cell.neighborBombs; cellEl.classList.add('num-' + cell.neighborBombs); }
+        }
+        cellEl.addEventListener('click', () => handleLeftClick(r, c));
+        cellEl.addEventListener('contextmenu', () => handleRightClick(r, c));
+        boardEl.appendChild(cellEl);
+      }
+    }
+  }
+  initGame();
+</script>
+</body>
+</html>
